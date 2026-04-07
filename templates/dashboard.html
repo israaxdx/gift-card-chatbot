@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gift Card Dashboard</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <div class="dashboard">
+            <div class="navbar">
+                <h2>🎁 Gift Card Support System</h2>
+                <div class="user-info">
+                    <span>👋 {{ user_name }}</span>
+                    <a href="/logout" class="logout-btn">Logout</a>
+                </div>
+            </div>
+            
+            <div class="menu">
+                <button class="menu-item active" data-tab="chat">💬 Chat Support</button>
+                <button class="menu-item" data-tab="validate">🎫 Validate Card</button>
+                <button class="menu-item" data-tab="faq">ℹ️ FAQ</button>
+            </div>
+            
+            <div class="content">
+                <!-- Chat Tab -->
+                <div id="chat-tab" class="tab-content">
+                    {% if not validated_card %}
+                    <div class="alert alert-warning" id="validation-warning">
+                        ⚠️ You haven't validated a gift card yet. Please validate your card first to access support.
+                        <br><br>
+                        💡 <strong>Tip:</strong> Go to the "Validate Card" tab to add your gift card.
+                    </div>
+                    {% endif %}
+                    
+                    <div id="chat-container" class="chat-container">
+                        <div class="message bot">
+                            <div class="message-content">
+                                Hello! I'm your gift card assistant. 
+                                {% if not validated_card %}
+                                Please validate your gift card in the "Validate Card" tab to get started.
+                                {% else %}
+                                Your gift card is validated! How can I help you today?
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="chat-input-area">
+                        <input type="text" id="user-input" class="chat-input" placeholder="Type your question here...">
+                        <button id="send-btn" class="send-btn">Send</button>
+                    </div>
+                </div>
+                
+                <!-- Validate Tab -->
+                <div id="validate-tab" class="tab-content" style="display:none;">
+                    <h3>Validate Your Gift Card</h3>
+                    <p>Enter your 6-character gift card code to access support.</p>
+                    
+                    <div class="card-input-group">
+                        <input type="text" id="card-code" class="card-input" placeholder="Enter 6-character code" maxlength="6" style="text-transform: uppercase;">
+                        <button id="validate-btn" class="validate-btn">Validate Card</button>
+                    </div>
+                    
+                    <div id="card-status"></div>
+                    
+                    {% if validated_card %}
+                    <div class="card-status success">
+                        ✅ Currently validated: <strong>{{ validated_card }}</strong>
+                    </div>
+                    {% endif %}
+                </div>
+                
+                <!-- FAQ Tab -->
+                <div id="faq-tab" class="tab-content" style="display:none;">
+                    <h3>Frequently Asked Questions</h3>
+                    <div class="faq-list">
+                        <div class="faq-item">
+                            <div class="faq-question">❓ How do I redeem my gift card?</div>
+                            <div class="faq-answer">Go to the checkout page, enter your 6-character code, and click "Apply" to redeem for store credit or price reduction.</div>
+                        </div>
+                        <div class="faq-item">
+                            <div class="faq-question">❓ I lost my gift card code. Can I recover it?</div>
+                            <div class="faq-answer">Please contact customer support with your purchase receipt. We cannot recover codes through this chat for security reasons.</div>
+                        </div>
+                        <div class="faq-item">
+                            <div class="faq-question">❓ How long is my gift card valid for?</div>
+                            <div class="faq-answer">Gift cards expire 12 months from the purchase date.</div>
+                        </div>
+                        <div class="faq-item">
+                            <div class="faq-question">❓ Can I buy gift cards for other people?</div>
+                            <div class="faq-answer">Yes, gift cards can be purchased and sent via email to any recipient.</div>
+                        </div>
+                        <div class="faq-item">
+                            <div class="faq-question">❓ Can I combine multiple gift cards?</div>
+                            <div class="faq-answer">Yes, you can use up to 3 gift cards per transaction.</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            // Tab switching
+            const menuItems = document.querySelectorAll('.menu-item');
+            menuItems.forEach(item => {
+                item.addEventListener('click', () => {
+                    const tab = item.dataset.tab;
+                    menuItems.forEach(btn => btn.classList.remove('active'));
+                    item.classList.add('active');
+                    
+                    const tabs = document.querySelectorAll('.tab-content');
+                    tabs.forEach(content => content.style.display = 'none');
+                    document.getElementById(`${tab}-tab`).style.display = 'block';
+                });
+            });
+            
+            // FAQ toggle
+            const faqQuestions = document.querySelectorAll('.faq-question');
+            faqQuestions.forEach(question => {
+                question.addEventListener('click', () => {
+                    const answer = question.nextElementSibling;
+                    answer.classList.toggle('show');
+                });
+            });
+            
+            // Chat functionality
+            const sendBtn = document.getElementById('send-btn');
+            const userInput = document.getElementById('user-input');
+            const chatContainer = document.getElementById('chat-container');
+            
+            function addMessage(text, isUser) {
+                const messageDiv = document.createElement('div');
+                messageDiv.className = `message ${isUser ? 'user' : 'bot'}`;
+                messageDiv.innerHTML = `<div class="message-content">${escapeHtml(text)}</div>`;
+                chatContainer.appendChild(messageDiv);
+                chatContainer.scrollTop = chatContainer.scrollHeight;
+            }
+            
+            function escapeHtml(text) {
+                const div = document.createElement('div');
+                div.textContent = text;
+                return div.innerHTML;
+            }
+            
+            async function sendMessage() {
+                const message = userInput.value.trim();
+                if (!message) return;
+                
+                addMessage(message, true);
+                userInput.value = '';
+                userInput.disabled = true;
+                sendBtn.disabled = true;
+                sendBtn.textContent = 'Sending...';
+                
+                try {
+                    const response = await fetch('/chat', {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({message: message})
+                    });
+                    
+                    const data = await response.json();
+                    addMessage(data.response, false);
+                } catch (error) {
+                    addMessage('Sorry, there was an error. Please try again.', false);
+                } finally {
+                    userInput.disabled = false;
+                    sendBtn.disabled = false;
+                    sendBtn.textContent = 'Send';
+                    userInput.focus();
+                }
+            }
+            
+            sendBtn.addEventListener('click', sendMessage);
+            userInput.addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') sendMessage();
+            });
+            
+            // Card validation
+            const validateBtn = document.getElementById('validate-btn');
+            if (validateBtn) {
+                validateBtn.addEventListener('click', async () => {
+                    const code = document.getElementById('card-code').value.toUpperCase();
+                    const statusDiv = document.getElementById('card-status');
+                    
+                    if (!code || code.length !== 6) {
+                        statusDiv.innerHTML = '<div class="card-status error">❌ Please enter a valid 6-character code</div>';
+                        return;
+                    }
+                    
+                    statusDiv.innerHTML = '<div class="card-status">Validating...</div>';
+                    
+                    try {
+                        const response = await fetch('/validate', {
+                            method: 'POST',
+                            headers: {'Content-Type': 'application/json'},
+                            body: JSON.stringify({code: code})
+                        });
+                        
+                        const data = await response.json();
+                        
+                        if (data.valid) {
+                            statusDiv.innerHTML = `<div class="card-status success">✅ ${data.message}</div>`;
+                            setTimeout(() => location.reload(), 1500);
+                        } else {
+                            statusDiv.innerHTML = `<div class="card-status error">❌ ${data.message}</div>`;
+                        }
+                    } catch (error) {
+                        statusDiv.innerHTML = '<div class="card-status error">❌ Error validating card</div>';
+                    }
+                });
+            }
+        });
+    </script>
+</body>
+</html>
